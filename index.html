@@ -15,10 +15,12 @@
 
 .share-dialog h2{font-size:1.6rem}.share-dialog .actions{margin-top:.7rem}.share-dialog textarea{display:block;width:100%;font:inherit;min-height:4rem}.share-dialog li{padding:.3rem 0}.share-dialog li small{display:block}
 .plan-group h4{margin:.75rem 0 .2rem;padding:.25rem .5rem;border-radius:.3rem;background:var(--paper);color:var(--green);font-size:.88rem}.plan-group .items{margin:.15rem 0}
+.contact-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:.8rem;margin-top:1rem}.contact-grid input,.contact-grid select{display:block;width:100%;padding:.5rem;border:1px solid #a99c86;border-radius:.4rem;background:white;color:var(--ink);font:inherit}.contact-panel{margin-top:1rem}.danger{color:var(--red);border-color:var(--red)}#print-order{display:none}
+@media print{@page{size:A4;margin:12mm}body{background:white;font:9pt/1.3 Arial,sans-serif;color:#182b29}body>*{display:none!important}body>#print-order{display:block!important}#print-order h1{font:700 20pt Arial,sans-serif;letter-spacing:0;margin-bottom:8pt}#print-order p{margin:3pt 0}#print-order table{width:100%;border-collapse:collapse;margin-top:12pt;font-size:9pt}#print-order th,#print-order td{padding:3pt 6pt;text-align:right;border-bottom:1px solid #ddd;vertical-align:middle}#print-order th:first-child,#print-order td:first-child{text-align:left;width:55%}#print-order th,#print-order .order-total{background:#e9f0ed;print-color-adjust:exact}#print-order tr{break-inside:avoid}#print-order small{font-size:8pt;color:#536560}#print-order .order-group td{text-align:left;font-weight:bold;color:#275d50;padding-top:8pt}#print-order .contact-print{margin-bottom:6pt;display:grid;grid-template-columns:1fr 1fr;gap:2pt 14pt}#print-order .order-total{font-weight:bold}}
 </style>
 <header><div class="wrap hero"><strong>24 E 25 DE DEZEMBRO</strong><h1>Natal à mesa</h1><p>Cardápio da Muna Culinária Árabe para planejar os dois dias.</p><a href="https://munaculinariaarabe.com.br/munaculinariaarabe/menu?dd=menu">Ver cardápio oficial da Muna</a></div></header>
 <main class="wrap">
-<section aria-labelledby="planejamento"><h2 id="planejamento">Planejamento de Natal</h2><p class="section-note">Adicione os pratos do catálogo à lista de Natal. As edições ficam salvas no navegador de cada pessoa.</p><div class="actions save-tools"><button type="button" id="save-plan">Salvar planejamento</button><button type="button" class="secondary" id="share-plan">Compartilhar minha versão</button><p id="save-status" class="muted" role="status"></p></div><div id="coverage"></div><div id="days"></div>
+<section aria-labelledby="planejamento"><h2 id="planejamento">Planejamento de Natal</h2><p class="section-note">Adicione os pratos do catálogo à lista de Natal. As edições ficam salvas no navegador de cada pessoa.</p><div class="actions save-tools"><button type="button" id="save-plan">Salvar planejamento</button><button type="button" class="secondary" id="share-plan">Compartilhar minha versão</button><button type="button" class="secondary danger" id="clear-plan">Limpar cardápio</button><button type="button" class="secondary" id="export-pdf">Exportar menu em PDF</button><p id="save-status" class="muted" role="status"></p></div><details class="card contact-panel" id="contact-panel"><summary>Contato e entrega</summary><p class="muted">Preencha os dados para incluir no PDF do pedido. Ficam salvos somente neste navegador e não entram no link compartilhado.</p><form id="contact-form" class="contact-grid" autocomplete="on"><label>Nome completo<input name="name" autocomplete="name"></label><label>Celular<input name="phone" type="tel" autocomplete="tel"></label><label>Endereço<input name="address" autocomplete="street-address"></label><label>CEP<input name="postcode" autocomplete="postal-code"></label><label>E-mail<input name="email" type="email" autocomplete="email"></label><label>Forma de pagamento<input name="payment" placeholder="Ex.: Pix"></label><label>Data da entrega<input name="date" type="date"></label><label>Período da entrega<select name="period"><option value="">A confirmar</option><option>Manhã</option><option>Tarde</option></select></label></form></details><div id="coverage"></div><div id="days"></div>
 <dialog id="share-dialog" class="share-dialog"><h2 id="share-title">Compartilhar minha versão</h2><p>Envie este link para alguém conferir sua sugestão.</p><label>Link da sugestão<textarea id="share-link" readonly></textarea></label><div class="actions"><button id="copy-share">Copiar link</button><form method="dialog"><button class="secondary">Fechar</button></form></div><p id="share-status" role="status"></p></dialog>
 <dialog id="suggestion-dialog" class="share-dialog" aria-labelledby="suggestion-title"><h2 id="suggestion-title">Sugestão de Natal</h2><div id="suggestion-content"></div><div class="actions"><button id="apply-suggestion">Usar esta versão</button><form method="dialog"><button class="secondary">Manter minha versão</button></form></div></dialog><dialog id="editor" aria-labelledby="editor-title"><div class="row"><h2 id="editor-title">Editar item</h2><button type="button" class="secondary" id="close-editor">Cancelar</button></div><div id="editor-card"></div></dialog></section>
 <section aria-labelledby="referencias"><h2 id="referencias">Sugestões da Muna</h2><p class="section-note">A Muna sugere 3 a 4 esfihas padrão ou 4 a 5 minis por pessoa, conforme o grupo e os acompanhamentos.</p><div id="refs" class="grid"></div></section>
@@ -505,5 +507,58 @@ select('#apply-suggestion').addEventListener('click', () => {
 });
 window.addEventListener('hashchange',previewSuggestion);
 previewSuggestion();
+const contactKey = 'planejador-natal-muna-contato-v1';
+const contactForm = select('#contact-form');
+const contactFields = ['name','phone','address','postcode','email','payment','date','period'];
+try {
+  const savedContact = JSON.parse(localStorage.getItem(contactKey));
+  for (const field of contactFields) if (typeof savedContact?.[field] === 'string') contactForm.elements.namedItem(field).value = savedContact[field];
+} catch {}
+function contactSnapshot() {
+  return Object.fromEntries(contactFields.map(field => [field,contactForm.elements.namedItem(field).value.trim()]));
+}
+contactForm.addEventListener('submit',event => event.preventDefault());
+contactForm.addEventListener('input',() => {
+  try { localStorage.setItem(contactKey,JSON.stringify(contactSnapshot())); }
+  catch { select('#save-status').textContent = 'Não foi possível salvar o contato neste navegador.'; }
+});
+select('#clear-plan').addEventListener('click',() => {
+  if (!allLines().length) { select('#save-status').textContent = 'O cardápio já está vazio.'; return; }
+  if (!confirm('Remover todos os itens do cardápio dos dois dias? Os convidados e os dados de contato serão mantidos.')) return;
+  for (const day of ['24','25']) state[day].lines = [];
+  save(); renderDays();
+});
+function orderItem(line) {
+  const mini = /^Esfihas/.test(byId.get(line.id)?.category || '') && line.options.some(option => /Mini/.test(option));
+  if (!mini) return {name:line.name,detail:line.options.join(' · ')};
+  const units = line.name.match(/(6|12) unidades$/)?.[1];
+  return {name:'Mini esfiha de ' + line.name.replace(/\s*-\s*(6|12) unidades$/,'').toLocaleLowerCase('pt-BR'),detail:line.options.filter(option => !/Mini/.test(option)).join(' · ') + (units ? ' - ' + units + ' unidades por pacote' : '')};
+}
+function renderPrintOrder() {
+  let region = select('#print-order');
+  if (!region) { region = document.createElement('div'); region.id = 'print-order'; document.body.append(region); }
+  const contact = contactSnapshot();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(contact.date) ? contact.date.split('-').reverse().join('/') : contact.date;
+  const fields = [['Nome completo',contact.name],['Celular',contact.phone],['Endereço',contact.address],['CEP',contact.postcode],['E-mail',contact.email],['Forma de pagamento',contact.payment],['Data da entrega',date],['Período da entrega',contact.period]];
+  const entries = allLines();
+  const sections = [[4,'Entradas e pães'],[3,'Pastas'],[1,'Saladas'],[0,'Pratos principais'],[2,'Arroz e cuscuz'],[5,'Outros']];
+  const rows = sections.map(([group,title]) => {
+    const items = entries.filter(({line}) => portionStats(line).group === group);
+    if (!items.length) return '';
+    return '<tr class="order-group"><td colspan="4">' + title + '</td></tr>' + items.map(({line}) => {
+      const item = orderItem(line);
+      return `<tr><td><strong>${escape(item.name)}</strong><br><small>${escape(item.detail)}</small></td><td>${line.qty}</td><td>${format(line.price)}</td><td>${format(line.price * line.qty)}</td></tr>`;
+    }).join('');
+  }).join('');
+  region.innerHTML = '<h1>Pedido de Natal | Muna</h1><div class="contact-print">' + fields.filter(([,value]) => value).map(([label,value]) => `<p><strong>${label}:</strong> ${escape(value)}</p>`).join('') + '</div><table><thead><tr><th>ITEM / APRESENTAÇÃO</th><th>QTD.</th><th>VALOR UNIT.</th><th>SUBTOTAL</th></tr></thead><tbody>' + rows + `<tr class="order-total"><td colspan="3">TOTAL DO PEDIDO</td><td>${format(entries.reduce((sum,{line}) => sum + line.qty * line.price,0))}</td></tr></tbody></table><p><small>Quantidade de pacotes ou porções da apresentação indicada. Frete não incluído.</small></p>`;
+}
+select('#export-pdf').addEventListener('click',() => {
+  if (!allLines().length) { select('#save-status').textContent = 'Adicione itens ao cardápio antes de exportar.'; return; }
+  renderPrintOrder();
+  select('#save-status').textContent = 'Na janela de impressão, escolha Salvar como PDF.';
+  window.print();
+});
+window.addEventListener('beforeprint',renderPrintOrder);
 </script>
 </html>
+
