@@ -143,13 +143,13 @@ function renderCoverage() {
   const gap = total - target;
   select('#coverage').innerHTML = `<article class="card"><h3>Quantidades para os dois dias</h3>
     <div class="coverage-controls">
-      <label>Pessoas na ceia <input type="number" min="1" max="999" value="${state['24'].guests}" data-guests="24"></label>
-      <label>Pessoas no dia seguinte <input type="number" min="1" max="999" value="${state['25'].guests}" data-guests="25"></label>
-      <label>Margem <select id="margin">${[20,25,30].map(n => `<option value="${n}"${n===margin ? ' selected' : ''}>${n}%</option>`).join('')}</select></label>
+      <label>Quantidade de pessoas dia 24 <input type="number" min="0" max="999" value="${state['24'].guests}" data-guests="24"></label>
+      <label>Quantidade de pessoas dia 25 <input type="number" min="0" max="999" value="${state['25'].guests}" data-guests="25"></label>
+      <label>Margem (%) <input type="number" id="margin" min="0" max="1000" step="0.01" value="${margin}"></label>
     </div>
     <div class="coverage-grid">${stats.map((row,i) => `<div>${groups[i]}<strong>${row.estimated ? '≈ ' : ''}${weight(row.grams)}</strong>${row.unknown ? `<small>${row.unknown} sem peso no cálculo</small>` : ''}</div>`).join('')}</div>
     <p><strong>${weight(total)} calculados</strong> · meta de ${weight(target)} para ${guests} pessoas com ${margin}% de folga</p>
-    <p class="muted">Meta por dia para referência · Ceia ${weight(target * state['24'].guests / guests)} · Dia seguinte ${weight(target * state['25'].guests / guests)}</p>
+    <p class="muted">${guests ? 'Meta por dia para referência · Dia 24 ' + weight(state['24'].guests * 400 * (100 + margin) / 100) + ' · Dia 25 ' + weight(state['25'].guests * 400 * (100 + margin) / 100) : 'Informe a quantidade de pessoas para calcular a comida necessária.'}</p>
     <p class="muted">${gap >= 0 ? weight(gap) + ' acima da meta estimada' : 'Faltam ' + weight(-gap) + ' para a meta estimada'}.</p>
     <details><summary>Como é feita a estimativa</summary><p>Referência ajustável pela margem, com 400 g de comida por pessoa antes da folga. O total soma os pesos dos pratos e estimativas por unidade. Pratos com proteína mostram o peso do prato inteiro. O cuscuz com pernil entra nos acompanhamentos.</p><p>Estimativas por unidade: mini esfiha 35 g, esfiha padrão 60 g, mini falafel 25 g, pão sírio 45 g e mini pão 25 g. Para o kibe de 8 pedaços, usamos os cerca de 800 g anunciados pela Muna. Porções e kits sem peso calculável ficam fora da soma. O total considera os dois dias juntos e depende do consumo na ceia.</p></details></article>`;
 }
@@ -310,8 +310,8 @@ select('#save-plan').addEventListener('click', save);
 select('#close-editor').addEventListener('click', () => select('#editor').close());
 select('#coverage').addEventListener('change', event => {
   const day = event.target.dataset.guests;
-  if (day) state[day].guests = Math.max(1,Math.min(999,Math.floor(Number(event.target.value) || 1)));
-  if (event.target.id === 'margin') state.settings.margin = margin = Number(event.target.value);
+  if (day) state[day].guests = Math.max(0,Math.min(999,Math.floor(Number(event.target.value) || 0)));
+  if (event.target.id === 'margin') state.settings.margin = margin = Math.round(Math.max(0,Math.min(1000,Number(event.target.value) || 0)) * 100) / 100;
   save();
   renderCoverage();
 });
@@ -430,7 +430,8 @@ function validateSuggestion(decoded) {
   if (!Array.isArray(decoded) || decoded.length !== 5) throw Error('Formato inválido');
   const [version,first,second,buffer,rows] = decoded;
   const quantity = n => Number.isInteger(n) && n >= 1 && n <= 999;
-  if (version !== 1 || !quantity(first) || !quantity(second) || ![20,25,30].includes(buffer) ||
+  const guestsValid = n => Number.isInteger(n) && n >= 0 && n <= 999;
+  if (version !== 1 || !guestsValid(first) || !guestsValid(second) || !Number.isFinite(buffer) || buffer < 0 || buffer > 1000 ||
       !Array.isArray(rows) || rows.length > 200) throw Error('Versão inválida');
   const lines = rows.map(row => {
     if (!Array.isArray(row) || row.length !== 3) throw Error('Item inválido');
@@ -452,7 +453,7 @@ let pendingSuggestion;
 select('#share-plan').addEventListener('click', () => {
   const snapshot = shareSnapshot();
   let fragment;
-  try { fragment = compactPrefix + encodeCompact(snapshot); }
+  try { if (!Number.isInteger(snapshot[3])) throw Error('Margem decimal'); fragment = compactPrefix + encodeCompact(snapshot); }
   catch { fragment = suggestionPrefix + encodeSuggestion(snapshot); }
   const field = select('#share-link');
   select('#share-status').textContent = '';
@@ -523,9 +524,9 @@ contactForm.addEventListener('input',() => {
   catch { select('#save-status').textContent = 'Não foi possível salvar o contato neste navegador.'; }
 });
 select('#clear-plan').addEventListener('click',() => {
-  if (!allLines().length) { select('#save-status').textContent = 'O cardápio já está vazio.'; return; }
-  if (!confirm('Remover todos os itens do cardápio dos dois dias? Os convidados e os dados de contato serão mantidos.')) return;
-  for (const day of ['24','25']) state[day].lines = [];
+  if (!allLines().length && !state['24'].guests && !state['25'].guests) { select('#save-status').textContent = 'O cardápio e as quantidades de pessoas já estão zerados.'; return; }
+  if (!confirm('Remover todos os itens e zerar a quantidade de pessoas dos dias 24 e 25? Os dados de contato e a margem serão mantidos.')) return;
+  for (const day of ['24','25']) { state[day].lines = []; state[day].guests = 0; }
   save(); renderDays();
 });
 function orderItem(line) {
